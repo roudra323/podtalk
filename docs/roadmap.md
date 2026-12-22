@@ -5,7 +5,7 @@ Podtalk is built in six milestones. Each ends with something that can be demonst
 | Milestone | Status |
 | --- | --- |
 | M0 Setup | done |
-| M1 Read-only CLI and scan | not started |
+| M1 Read-only CLI and scan | in progress |
 | M2 Safety, plans and changes | not started |
 | M3 Web UI | not started |
 | M4 MCP server, more causes and evals | not started |

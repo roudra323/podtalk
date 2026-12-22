@@ -2,7 +2,7 @@
 
 The [roadmap](roadmap.md) says what each milestone delivers. This plan says in what order to build it: small steps, from the bottom layer up, each one finished and tested before the next one starts.
 
-**Next step: 1.1.**
+**Next step: 1.2.**
 
 ## How to work through it
 
@@ -42,7 +42,7 @@ New to the code? Read it in the order `op`, `safety`, `runner`, `tools`, `agent`
 
 ### Foundation
 
-- [ ] **1.1 Repository.** `git init`, first commit and push, with `.github/workflows/ci.yml` running `make lint test build vuln`.
+- [x] **1.1 Repository.** `git init`, first commit and push, with `.github/workflows/ci.yml` running `make lint test build vuln`.
   **Done when:** CI is green on `main`, and a pull request that imports `os/exec` fails.
 - [ ] **1.2 `perr`.** `Error`, the codes from [coding standards](coding-standards.md#6-errors), and one function in `cli` that maps a code to an exit code.
   **Done when:** a table test covers every code, and `errors.As` finds a wrapped `*perr.Error`.
