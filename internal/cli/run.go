@@ -2,14 +2,11 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
-)
 
-// Exit codes returned by Run. The full table is in docs/coding-standards.md.
-const (
-	exitOK    = 0
-	exitUsage = 2
+	"github.com/roudra323/podtalk/internal/perr"
 )
 
 // Options holds everything the CLI needs from the outside world, so tests can
@@ -28,11 +25,20 @@ func Run(ctx context.Context, opts Options) int {
 	root.SetOut(opts.Stdout)
 	root.SetErr(opts.Stderr)
 
-	if err := root.ExecuteContext(ctx); err != nil {
-		// Nothing useful can be done if writing to stderr fails.
-		_, _ = fmt.Fprintf(opts.Stderr, "error: %v\nRun 'podtalk --help' for usage.\n", err)
-		// Until operations exist, every error is a usage error.
-		return exitUsage
+	err := root.ExecuteContext(ctx)
+	if err != nil {
+		printError(opts.Stderr, err)
 	}
-	return exitOK
+	return exitCode(err)
+}
+
+// printError shows err to the user, with its hint when it has one.
+func printError(w io.Writer, err error) {
+	// Nothing useful can be done if writing to stderr fails.
+	_, _ = fmt.Fprintf(w, "error: %v\n", err)
+
+	var podtalkErr *perr.Error
+	if errors.As(err, &podtalkErr) && podtalkErr.Hint != "" {
+		_, _ = fmt.Fprintln(w, podtalkErr.Hint)
+	}
 }
