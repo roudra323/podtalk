@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -49,6 +50,12 @@ func TestRun(t *testing.T) {
 			wantCode:   2,
 			wantStderr: "unknown flag: --no-such-flag",
 		},
+		{
+			name:       "usage hint names the command that was typed",
+			args:       []string{"version", "extra"},
+			wantCode:   2,
+			wantStderr: "Run 'podtalk version --help' for usage.",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -67,6 +74,30 @@ func TestRun(t *testing.T) {
 			checkOutput(t, "stdout", stdout.String(), tc.wantStdout)
 			checkOutput(t, "stderr", stderr.String(), tc.wantStderr)
 		})
+	}
+}
+
+// brokenWriter fails every write, like a full disk or a closed pipe.
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) {
+	return 0, errors.New("disk full")
+}
+
+func TestRunReportsAFailureThatIsNotAUsageError(t *testing.T) {
+	var stderr bytes.Buffer
+
+	code := cli.Run(t.Context(), cli.Options{
+		Args:   []string{"version"},
+		Stdout: brokenWriter{},
+		Stderr: &stderr,
+	})
+
+	if code != 1 {
+		t.Errorf("Run() = %d, want 1", code)
+	}
+	if got, want := stderr.String(), "error: print version: disk full\n"; got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
 	}
 }
 

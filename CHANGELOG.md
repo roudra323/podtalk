@@ -13,5 +13,6 @@ Every pull request that changes behavior adds a line under **Unreleased**, in th
 - Project base: the Go module, the `podtalk version` command, the web project, linters that enforce the package borders, and the `Makefile`.
 - A demo with six broken Kubernetes workloads and one unhealthy Docker container (`make demo-up`).
 - A CI workflow that lints, tests, builds and scans every pull request.
+- Error codes, with an exit code for each kind of failure and a hint about what to try next.
 - A step-by-step [build plan](docs/build-plan.md) and a `next-step` agent skill.
 - Brand files for the Podtalk logo in `assets/brand/`.

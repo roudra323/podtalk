@@ -11,7 +11,7 @@ func newRootCommand(version string) *cobra.Command {
 checks that they are safe, and shows the equivalent kubectl or docker command.`,
 		Example: "  podtalk version",
 		Version: version,
-		Args:    cobra.NoArgs,
+		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -23,6 +23,7 @@ checks that they are safe, and shows the equivalent kubectl or docker command.`,
 	// documentation reserves for --verbose.
 	root.Flags().Bool("version", false, "print the Podtalk version")
 
+	root.SetFlagErrorFunc(usageError)
 	root.AddCommand(newVersionCommand(version))
 	return root
 }

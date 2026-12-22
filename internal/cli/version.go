@@ -14,7 +14,7 @@ func newVersionCommand(version string) *cobra.Command {
 		Short:   "Print the Podtalk version",
 		Long:    "Print the Podtalk version, the Go version it was built with and the platform.",
 		Example: "  podtalk version",
-		Args:    cobra.NoArgs,
+		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "podtalk %s (%s, %s/%s)\n",
 				version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
