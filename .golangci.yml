@@ -1,0 +1,125 @@
+# The rules behind this file are in docs/coding-standards.md.
+# Messages say how to fix the problem, because people and coding agents both read them.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - contextcheck
+    - depguard
+    - errcheck
+    - errorlint
+    - forbidigo
+    - gosec
+    - govet
+    - ineffassign
+    - misspell
+    - noctx
+    - nolintlint
+    - revive
+    - staticcheck
+    - unused
+
+  settings:
+    depguard:
+      rules:
+        no-programs:
+          files:
+            - "!**/cmd/podtalk-evals/**"
+            - "!**/internal/evals/**"
+          deny:
+            - pkg: os/exec
+              desc: "Podtalk never starts programs. Build an op.Operation and let internal/runner perform it."
+
+        clients-behind-runner:
+          files:
+            - "!**/internal/runner/**"
+            - "!**/internal/kube/**"
+            - "!**/internal/docker/**"
+          deny:
+            - pkg: github.com/roudra323/podtalk/internal/kube
+              desc: "Only internal/runner may use the Kubernetes client. Build an op.Operation instead."
+            - pkg: github.com/roudra323/podtalk/internal/docker
+              desc: "Only internal/runner may use the Docker client. Build an op.Operation instead."
+
+        core-never-imports-front-ends:
+          files:
+            - "**/internal/**"
+            - "!**/internal/cli/**"
+            - "!**/internal/tui/**"
+            - "!**/internal/server/**"
+            - "!**/internal/render/**"
+          deny:
+            - pkg: github.com/roudra323/podtalk/internal/cli
+              desc: "The core must not depend on a front end. Return a value and let the front end show it."
+            - pkg: github.com/roudra323/podtalk/internal/tui
+              desc: "The core must not depend on a front end. Define a small interface in the core instead."
+            - pkg: github.com/roudra323/podtalk/internal/server
+              desc: "The core must not depend on a front end. Define a small interface in the core instead."
+            - pkg: github.com/roudra323/podtalk/internal/render
+              desc: "The core must not depend on a front end. Return a value and let the front end show it."
+            - pkg: github.com/spf13/cobra
+              desc: "Cobra belongs in internal/cli."
+            - pkg: charm.land
+              desc: "Terminal UI libraries belong in internal/tui and internal/render."
+
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: "Write to the io.Writer you were given, or log with slog."
+        - pattern: ^panic$
+          msg: "Return an error. Panic is allowed only in main and tests."
+        - pattern: ^(syscall\.(Exec|ForkExec|StartProcess)|os\.StartProcess)$
+          msg: "Podtalk never starts programs. Build an op.Operation instead."
+
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: exported
+        - name: indent-error-flow
+        - name: package-comments
+        - name: receiver-naming
+        - name: superfluous-else
+        - name: unused-parameter
+        - name: var-naming
+        # Small units: one idea per file, one job per function.
+        - name: file-length-limit
+          arguments: [{ max: 400, skipComments: true, skipBlankLines: true }]
+        - name: function-length
+          arguments: [40, 80]
+        - name: cognitive-complexity
+          arguments: [15]
+
+  exclusions:
+    rules:
+      - path: ^internal/(cli|tui|render)/
+        linters: [forbidigo]
+        text: fmt\.Print
+      - path: (_test\.go|^cmd/.*/main\.go)$
+        linters: [forbidigo]
+        text: panic
+      # Test tables are long but simple.
+      - path: _test\.go$
+        linters: [revive]
+        text: function-length
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes: [github.com/roudra323/podtalk]

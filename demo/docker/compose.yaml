@@ -1,0 +1,16 @@
+# Broken: the health check asks for the wrong port, so the container is unhealthy.
+# Expected finding: container-unhealthy. Fix: remove "--port 5433".
+name: postgres-dev
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: postgres-dev
+    environment:
+      # No password: the port is not published, so only this container can connect.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username", "postgres", "--port", "5433"]
+      interval: 5s
+      timeout: 3s
+      retries: 3

@@ -1,0 +1,6 @@
+# The local demo cluster. Its kube context is kind-podtalk.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: podtalk
+nodes:
+  - role: control-plane

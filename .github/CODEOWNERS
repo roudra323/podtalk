@@ -1,0 +1,25 @@
+# Code owners review changes to the paths below.
+# See docs/coding-standards.md (pull requests) for how reviews work with one maintainer.
+
+# Default owner for everything
+*                                   @roudra323
+
+# Safety-critical code and docs: changes need a code owner's review
+/internal/safety/                   @roudra323
+/internal/approval/                 @roudra323
+/internal/runner/                   @roudra323
+/internal/kube/                     @roudra323
+/internal/docker/                   @roudra323
+/internal/anonymize/                @roudra323
+/internal/agent/plan.go             @roudra323
+/internal/config/                   @roudra323
+/internal/server/                   @roudra323
+/internal/mcp/                      @roudra323
+/internal/evals/approver.go         @roudra323
+/.golangci.yml                      @roudra323
+/docs/safety-model.md               @roudra323
+/docs/decisions/                    @roudra323
+/SECURITY.md                        @roudra323
+/AGENTS.md                          @roudra323
+/.agents/                           @roudra323
+/.github/                           @roudra323

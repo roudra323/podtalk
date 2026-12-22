@@ -1,0 +1,31 @@
+# Broken: the container exits at start because a setting is missing.
+# Expected finding: crashloop-backoff. Fix: set DATABASE_URL to any value.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crashy
+  namespace: demo
+spec:
+  selector:
+    matchLabels:
+      app: crashy
+  template:
+    metadata:
+      labels:
+        app: crashy
+    spec:
+      containers:
+        - name: crashy
+          image: busybox:1.37
+          command: ["sh", "-c"]
+          args:
+            - |
+              if [ -z "$DATABASE_URL" ]; then
+                echo "error: DATABASE_URL is not set"
+                exit 1
+              fi
+              echo "started"
+              exec sleep infinity
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }

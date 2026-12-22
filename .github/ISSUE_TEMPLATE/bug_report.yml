@@ -1,0 +1,68 @@
+name: Bug report
+description: Something does not work as described.
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Security problems do not go here**: see SECURITY.md.
+        Before posting, remove tokens, Secret values, real cluster names and private log lines.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you ran, what you saw, and what you expected instead.
+      placeholder: |
+        I ran `podtalk scan -n demo` and it reported no problems, but `crashy` is in CrashLoopBackOff.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps, ideally on the kind demo cluster.
+      placeholder: |
+        1. make demo-up
+        2. podtalk scan -n demo
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Run the command again with `--verbose` and paste the output (redacted).
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Podtalk version
+      description: Output of `podtalk --version`, or the commit you built from.
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Where did it happen?
+      options:
+        - One-shot command
+        - Interactive terminal mode
+        - Web UI
+        - More than one
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Model provider
+      options:
+        - Gemini
+        - Anthropic Claude
+        - OpenAI
+        - Ollama
+        - Not related to the model
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS and architecture, how you installed Podtalk (release, Homebrew, built from source with Go version), cluster type and Kubernetes version, Docker version.
+      placeholder: macOS 15 arm64, Homebrew, kind with Kubernetes 1.35, Docker 29

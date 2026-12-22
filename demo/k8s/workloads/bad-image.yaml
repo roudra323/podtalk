@@ -1,0 +1,23 @@
+# Broken: the image tag does not exist.
+# Expected finding: image-pull-errors. Fix: use the tag 1.37.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bad-image
+  namespace: demo
+spec:
+  selector:
+    matchLabels:
+      app: bad-image
+  template:
+    metadata:
+      labels:
+        app: bad-image
+    spec:
+      containers:
+        - name: bad-image
+          image: busybox:1.37-does-not-exist
+          command: ["sleep", "infinity"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }

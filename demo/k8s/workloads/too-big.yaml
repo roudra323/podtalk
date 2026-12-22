@@ -1,0 +1,23 @@
+# Broken: the container asks for more CPU than any laptop has.
+# Expected finding: pending-unschedulable. Fix: lower the CPU request to 10m.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: too-big
+  namespace: demo
+spec:
+  selector:
+    matchLabels:
+      app: too-big
+  template:
+    metadata:
+      labels:
+        app: too-big
+    spec:
+      containers:
+        - name: too-big
+          image: busybox:1.37
+          command: ["sleep", "infinity"]
+          resources:
+            requests: { cpu: "500", memory: 16Mi }
+            limits: { memory: 32Mi }

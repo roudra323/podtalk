@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest a new capability or an improvement.
+labels: ["enhancement", "needs triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your idea
+      description: What should Podtalk do? Example questions or commands help.
+    validations:
+      required: true
+  - type: dropdown
+    id: changes-things
+    attributes:
+      label: Would this change anything in a cluster or on a container?
+      description: Features that change things need approval and a careful look at the safety model.
+      options:
+        - "No, it only reads"
+        - "Yes, it changes something"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways you have tried or considered.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to work on this myself.

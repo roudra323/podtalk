@@ -1,0 +1,37 @@
+# Broken: the pods are healthy, but the Service below selects a label no pod has.
+# Expected finding: service-no-endpoints. Fix: select app: wrong-selector.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wrong-selector
+  namespace: demo
+spec:
+  selector:
+    matchLabels:
+      app: wrong-selector
+  template:
+    metadata:
+      labels:
+        app: wrong-selector
+    spec:
+      containers:
+        - name: wrong-selector
+          image: busybox:1.37
+          command: ["httpd", "-f", "-p", "8080"]
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wrong-selector
+  namespace: demo
+spec:
+  selector:
+    app: wrong-selektor
+  ports:
+    - port: 80
+      targetPort: 8080

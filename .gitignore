@@ -1,0 +1,32 @@
+# build output
+/bin/
+/dist/
+web/dist/
+web/node_modules/
+coverage.out
+*.test
+*.prof
+
+# environment and secrets
+.env
+.env.*
+!.env.example
+*.kubeconfig
+/kubeconfig
+
+# Podtalk local data
+.podtalk/
+internal/evals/results/*.json
+!internal/evals/results/.gitkeep
+
+# agent local files
+.claude/settings.local.json
+CLAUDE.local.md
+/CLAUDE.md
+
+# editors and OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log

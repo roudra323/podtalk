@@ -1,0 +1,30 @@
+# Broken: the container needs about 64Mi of memory and its limit is 32Mi.
+# Expected finding: oom-killed. Fix: raise the memory limit to 128Mi.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memory-hog
+  namespace: demo
+spec:
+  selector:
+    matchLabels:
+      app: memory-hog
+  template:
+    metadata:
+      labels:
+        app: memory-hog
+    spec:
+      containers:
+        - name: memory-hog
+          image: busybox:1.37
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "loading 64Mi into memory"
+              while true; do
+                dd if=/dev/zero of=/dev/null bs=64M count=1 2>/dev/null
+                sleep 5
+              done
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }
