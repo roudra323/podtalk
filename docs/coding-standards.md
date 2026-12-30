@@ -132,7 +132,7 @@ These are not style preferences. A pull request that breaks one is not merged.
 8. **Pin the target.** `internal/kube` builds its client for one context and never reads the kubeconfig's current context again during a session. Tools set the namespace for namespaced resources. Docker changes run only on a local endpoint.
 9. **Least privilege.** Read-only mode blocks every change in code; the `podtalk-readonly` ServiceAccount is an optional second layer. Never widen its roles in a feature pull request.
 10. **Local only.** The server listens on `127.0.0.1` only, requires the session token, and checks `Host` and `Origin`.
-11. **Project files only tighten.** `./podtalk.config.json` and a project `.env` can make Podtalk stricter, never looser, and `.env` values are never copied into the process environment.
+11. **Project files only tighten.** `./podtalk.config.json` can make Podtalk stricter, never looser, and cannot choose the provider or the model. A project's `.env` is never read. Values from `~/.podtalk/.env` are never copied into the process environment.
 
 ## 9. Logging and the audit log
 
@@ -141,7 +141,7 @@ These are not style preferences. A pull request that breaks one is not merged.
 - Log with attributes, not sentences: `logger.Info("tool finished", "tool", "k8s_scale", "duration", d)`.
 - Pass a `*slog.Logger` in; do not use the global logger in core packages.
 - Never log Secret values, tokens, API keys, full prompts or full API responses at `Info` or above.
-- The **audit log** is separate: `~/.podtalk/audit.jsonl` gets a start line before each operation (time, context, namespace, equivalent command, class, approval, approver) and a result line after it (result, duration, output size). If the start line cannot be written, the operation does not run. The file is opened with `0600` permissions and only appended to.
+- The **audit log** is separate: a file for each month in `~/.podtalk`, such as `audit-2027-01.jsonl`, gets a start line before each operation (time, context, the parts of the operation, equivalent command, class, approval, approver) and a result line after it (result, duration, output size). If the start line cannot be written, the operation does not run. The file is opened with `0600` permissions and only appended to.
 
 ## 10. Testing
 
@@ -166,6 +166,34 @@ These are not style preferences. A pull request that breaks one is not merged.
 - **Golden files** (`testdata/*.golden`, updated with `go test ./... -update`) only for stable, reviewed output such as terminal rendering.
 - A bug fix starts with a failing test that reproduces the bug.
 
+### Decide the behavior first
+
+Tests written after the code tend to repeat what the code does, mistakes included. So first decide what must happen, in words that a reviewer can check without reading Go.
+
+For every step marked 🔒 in the [build plan](build-plan.md):
+
+1. **Write a behavior sheet.** `BEHAVIOR.md` sits next to the code and says in plain English what the code is for, what must happen, what must never happen, what is not its job, and which questions are open. Give every rule a short ID, such as `N4`. Keep it to a page or two. [The sheet for `op`](../internal/op/BEHAVIOR.md) is a good example.
+2. **Have it reviewed.** The maintainer approves the sheet and answers its open questions before any code is written.
+3. **Write the tests from the sheet.** Someone who has not seen the code writes them. For coding agents, that is a separate agent in a folder with only the sheet, the types it needs and a stand-in for the function. Each test name starts with the ID of its rule.
+4. **Run the tests before the code exists.** They must fail. A test that passes without the code proves nothing, unless "nothing happens" is the right answer.
+5. **Write the code.** Never change a test to make it pass. If a test looks wrong, go back to the sheet and settle it there.
+6. **Break a copy of the code on purpose**, one small mistake at a time. If the tests miss one, a test or a rule is missing.
+
+Ask these questions for every sheet. What if a value is:
+
+- empty, or missing?
+- unknown?
+- very large, or very long?
+- written in an odd way?
+- repeated, or in another order?
+- combined with another special case?
+- used by something that fails halfway?
+- chosen by someone who wants to trick us?
+
+**Do not invent rules.** When the sheet does not decide a case, add it to the sheet as an open question with a suggested answer, and ask. When a behavior changes later, change the sheet first, then the test, then the code, all in the same pull request.
+
+Other code needs no sheet. Write a few lines in the pull request about what must happen and what must not, go through the same questions, and write the tests before the code.
+
 ## 11. CLI and TUI
 
 The CLI follows the [Command Line Interface Guidelines](https://clig.dev/):
@@ -189,6 +217,7 @@ The CLI follows the [Command Line Interface Guidelines](https://clig.dev/):
 | 5 | the model provider failed (bad key, rate limit, network) | `PROVIDER_ERROR` |
 | 6 | an operation or model call timed out | `TIMEOUT` |
 | 7 | the audit log could not be written | `AUDIT_WRITE_FAILED` |
+| 130 | stopped with Ctrl+C | none |
 
 ## 12. Local server
 

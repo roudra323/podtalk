@@ -2,17 +2,17 @@
 
 The [roadmap](roadmap.md) says what each milestone delivers. This plan says in what order to build it: small steps, from the bottom layer up, each one finished and tested before the next one starts.
 
-**Next step: 1.3.**
+**Next step: 1.4.**
 
 ## How to work through it
 
 1. Take the first unticked step. Do one step at a time, on its own branch, as one pull request.
 2. Read the documents the step links to, then the code of the packages it uses.
-3. Write down how you will know it works (the step's **Done when**), then write the test and the code.
+3. Write down how you will know it works (the step's **Done when**), then write the test, then the code. See [decide the behavior first](coding-standards.md#decide-the-behavior-first).
 4. Run `make lint test`. Fix the code, never the check.
 5. Tick the step, update **Next step** above, and add anything the next person must know to [Notes](#notes).
 
-Coding agents do the same with the `next-step` skill. Steps marked 🔒 touch the safety model: they need 100% coverage, a dangerous variant in the tests, and a careful human review.
+Coding agents do the same with the `next-step` skill. Steps marked 🔒 touch the safety model: they need an approved [behavior sheet](coding-standards.md#decide-the-behavior-first) before the code, 100% coverage, a dangerous variant in the tests, and a careful human review.
 
 When the same mistake happens twice, turn it into a lint rule or a test. A check is remembered; a paragraph is not.
 
@@ -46,26 +46,26 @@ New to the code? Read it in the order `op`, `safety`, `runner`, `tools`, `agent`
   **Done when:** CI is green on `main`, and a pull request that imports `os/exec` fails.
 - [x] **1.2 `perr`.** `Error`, the codes from [coding standards](coding-standards.md#6-errors), and one function in `cli` that maps a code to an exit code.
   **Done when:** a table test covers every code, and `errors.As` finds a wrapped `*perr.Error`.
-- [ ] **1.3 `op`.** `Operation`, `Hash()` over a canonical encoding, and `Equivalent()` for reads. 🔒
+- [x] **1.3 `op`.** `Operation`, `Hash()` over a canonical encoding, and `Equivalent()` for reads. 🔒
   **Done when:** changing any single field changes the hash, map order does not, and shell characters in a name are quoted in the displayed command.
-- [ ] **1.4 `config`: your own settings.** Defaults, `~/.podtalk/config.json`, environment, flags and validation. 🔒
+- [ ] **1.4 `config`: your own settings.** Defaults, `~/.podtalk/config.json`, `~/.podtalk/.env`, environment, flags and validation. 🔒
   **Done when:** tests cover the priority order, and each invalid value names its setting.
-- [ ] **1.5 `config`: project files.** `.env` and `podtalk.config.json`, which can only tighten. 🔒 See [decision 0006](decisions/0006-project-files-can-only-tighten-safety.md).
-  **Done when:** every safety key has a test where a project file tries to loosen it and fails with a warning.
+- [ ] **1.5 `config`: the project file.** `podtalk.config.json`, which can only tighten. 🔒 See [decision 0013](decisions/0013-project-files-cannot-choose-the-model.md).
+  **Done when:** every key has a test where the project file tries to loosen it and fails with a warning, and a project's `.env` changes nothing.
 
 ### The safe door
 
 - [ ] **1.6 `safety.Classify` for reads.** An allow-list; everything else is blocked. 🔒
-  **Done when:** every read in the [safety model](safety-model.md#operation-classes) is `read`, every blocked example is `blocked`, and so is a made-up verb.
+  **Done when:** every get, list and log in the [safety model](safety-model.md#operation-classes) is `read`, every change and every blocked example is `blocked`, and so is a made-up verb. The other reads, such as `explain` and `version`, are added with the tools that need them (steps 1.20 and 1.21).
 - [ ] **1.7 `safety.Redact`.** 🔒
   **Done when:** each pattern in the [redaction list](safety-model.md#redaction) has a test, plus ordinary text that must stay unchanged.
-- [ ] **1.8 `audit`.** Start and result lines, `0600`, append only.
+- [ ] **1.8 `audit`.** Start and result lines, `0600`, append only, one file for each month.
   **Done when:** a write failure returns `AUDIT_WRITE_FAILED`.
 - [ ] **1.9 `kube` reads.** A client pinned to one context; get, list, logs, events, metrics. Drops Secret data. 🔒
   **Done when:** with the fake client, Secret values never leave the package, and changing the kubeconfig's current context changes nothing.
 - [ ] **1.10 `docker` reads.** Endpoint resolution like the Docker CLI, the local-only check, list, inspect, logs, stats. 🔒
   **Done when:** tests cover `DOCKER_HOST`, `DOCKER_CONTEXT`, the config file and a remote endpoint. Try it with OrbStack or Colima, which often have no `/var/run/docker.sock`, and with Podman, which offers a Docker-compatible API. Write down in [configuration](configuration.md) which ones work.
-- [ ] **1.11 `runner` for reads.** Classify, audit start, perform, cap, redact, audit result, in that order. It builds the clients itself, so nothing else needs them. 🔒
+- [ ] **1.11 `runner` for reads.** Classify, audit start, perform, redact, cut, audit result, in that order. It builds the clients itself, so nothing else needs them. 🔒
   **Done when:** a blocked operation never reaches a fake client, and neither does one whose audit line failed.
 
 ### Scan: the first thing to show
@@ -164,7 +164,16 @@ New to the code? Read it in the order `op`, `safety`, `runner`, `tools`, `agent`
 
 Short facts the next step needs. Remove a note when it stops being true.
 
+- **The behavior sheets for steps 1.4 to 1.18 are approved.** Start with the tests: [`config`](../internal/config/BEHAVIOR.md) (1.4, 1.5), [`safety`](../internal/safety/BEHAVIOR.md) (1.6, 1.7), [`audit`](../internal/audit/BEHAVIOR.md) (1.8), [`kube`](../internal/kube/BEHAVIOR.md) (1.9), [`docker`](../internal/docker/BEHAVIOR.md) (1.10), [`runner`](../internal/runner/BEHAVIOR.md) (1.11), [`analyzers`](../internal/analyzers/BEHAVIOR.md) (1.12 to 1.16), [`render`](../internal/render/BEHAVIOR.md) (1.17) and [`cli`](../internal/cli/BEHAVIOR.md) (1.18).
+- **The exact error messages of Kubernetes and Docker are not in the sheet for `analyzers` yet.** Record them from the demo cluster before you write the tests for step 1.12, and correct the sheet first when they differ.
+
 - **`client-go` stays on 0.37.** Step 1.9 adds 0.37.4. Version 0.38 needs Go 1.27, and `go.mod` promises 1.26. Dependabot will offer it; decline until Go 1.26 is no longer supported.
+- **`Equivalent()` does not name the kube context**, because an operation does not carry one. The front ends must show the context beside the command (steps 1.28 and 2.6), so that nobody pastes it into the wrong cluster.
+- **`Equivalent()` can return nothing.** The front ends then say "No exact command for this" and show the action, resource, namespace and name (steps 1.28, 2.6, 3.8 and 3.9).
+- **`Equivalent()` cannot check a custom resource.** The Kubernetes tools ask the cluster for its plural name and whether it lives in a namespace (step 1.20).
+- **A pod log operation always names its container**, and its number of lines is a plain whole number (steps 1.20 and 1.22). See rules N13 and N14 in [the behavior sheet](../internal/op/BEHAVIOR.md).
+- **An image list always asks for all images** (step 1.21), because `docker images` alone hides images without a tag. See rule N17 there.
+- **The audit log never contains an operation's hash** (step 1.8), because the hash can help someone guess a password inside the operation. See "Not its job" in [the sheet for `Hash()`](../internal/op/BEHAVIOR.md#hash).
 - **`go.mod` names a `toolchain`**, so an older installed Go downloads the reference version by itself.
 - **pnpm holds back packages published in the last day.** If it adds `minimumReleaseAgeExclude` entries to `web/pnpm-workspace.yaml`, choose a slightly older version instead of committing them.
 - **`eslint-plugin-jsx-a11y` does not support ESLint 10 yet**, so step 3.6 needs to check again or use another linter.

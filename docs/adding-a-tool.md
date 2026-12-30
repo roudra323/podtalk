@@ -76,7 +76,7 @@ Rules:
 - **Do not set the context.** The `kube` client is already pinned to the session's context. Set the namespace from validated input for namespaced resources.
 - **Do not declare the class.** The classifier decides it from the operations.
 - Keep `Description` short and concrete; the model reads it to choose tools. The JSON schema the model sees is generated from the struct and its `jsonschema` tags.
-- Make sure `op.Operation.Equivalent()` prints the right `kubectl` or `docker` command for the new operation; add a case to its tests.
+- Make sure `op.Operation.Equivalent()` prints the right `kubectl` or `docker` command for the new operation: add a rule to [its behavior sheet](../internal/op/BEHAVIOR.md) first, then a test that names the rule.
 
 Register the tool in `internal/tools/registry/registry.go`. The registry is its own package, because it imports the tool packages and they import `internal/tools`.
 
