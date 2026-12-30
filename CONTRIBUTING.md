@@ -29,7 +29,9 @@ You need:
 ```sh
 git clone https://github.com/roudra323/podtalk.git
 cd podtalk
-cp .env.example .env
+mkdir -p ~/.podtalk
+cp -n .env.example ~/.podtalk/.env    # then add your key
+chmod 600 ~/.podtalk/.env
 make tools
 make demo-up
 ```

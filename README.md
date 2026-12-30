@@ -24,11 +24,11 @@
 $ podtalk "why is memory-hog crashing?"
 ◆ kind-podtalk / demo   gemini-3.8-flash   names hidden   changes need approval
 
-✓ kubectl describe pod memory-hog-58d4b-w7tnc -n demo                    0.4s
-✓ kubectl logs memory-hog-58d4b-w7tnc -n demo --previous --tail=100      0.3s
+✓ kubectl describe pod memory-hog-58d4b-w7tnc -n demo                                                0.4s
+✓ kubectl logs memory-hog-58d4b-w7tnc -n demo --container=memory-hog --previous=true --tail=100      0.3s
   rule matched: oom-killed   runbook: runbooks/oom-killed.md
 
-● CRITICAL  pod/memory-hog-58d4b-w7tnc  OOMKilled · 6 restarts
+● CRITICAL  deployment/memory-hog  OOMKilled · 6 restarts · 1 of 1 pods
 The container is killed for using too much memory (exit code 137).
 Its limit is 32Mi. Fix: raise the memory limit to 128Mi.
 
@@ -76,7 +76,9 @@ Today you can build the binary and start the demo. The other commands arrive wit
 ```sh
 git clone https://github.com/roudra323/podtalk.git
 cd podtalk
-cp .env.example .env          # then set GEMINI_API_KEY, or PODTALK_PROVIDER=ollama
+mkdir -p ~/.podtalk
+cp -n .env.example ~/.podtalk/.env   # then set GEMINI_API_KEY in it, or PODTALK_PROVIDER=ollama
+chmod 600 ~/.podtalk/.env            # readable only by you
 make build                    # builds the web UI and ./bin/podtalk
 make demo-up                  # creates the kind-podtalk cluster and broken demo workloads
 ./bin/podtalk scan

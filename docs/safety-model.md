@@ -14,7 +14,7 @@ Podtalk talks to the Kubernetes and Docker APIs directly (see [decision 0009](de
 | Risky manifests | an applied manifest that creates a privileged pod or a cluster-admin binding | content checks on manifests |
 | Changing the wrong cluster or engine | the current context is production; Docker points at a remote host | context guard, client pinned to one context, Docker endpoint check |
 | A tampered approval | the browser changes an operation after the user approved it | approvals stored in Podtalk, bound to a hash of the exact operations |
-| Hostile project files | a cloned repo's `.env` or config widens what may run | project files can only tighten safety |
+| Hostile project files | a cloned repo's config widens what may run, or chooses who receives your data | project files can only tighten safety; a project's `.env` is never read |
 | Leaking secrets | Secret values or tokens reach the model or the screen | Secret value reads blocked, redaction |
 | Sending cluster data without a clear choice | a cloned repo's config turns on AI insight | off by default, project files can only turn it off |
 | A made-up diagnosis | the model names a cause it never checked | rules decide `confirmed`; AI claims need evidence that code verifies |
@@ -33,7 +33,7 @@ Podtalk talks to the Kubernetes and Docker APIs directly (see [decision 0009](de
 
 | Class | Operations (shown as the `kubectl` equivalent) |
 | --- | --- |
-| Read: runs at once | `get`/`list` of any resource except Secret values, `describe`, `logs`, `events`, `top` (metrics API), `explain` (OpenAPI schema), `version`, `api-resources` (discovery), contexts from the kubeconfig, `auth can-i` (a SelfSubjectAccessReview), `rollout status`, `rollout history`, server-side dry run of a change |
+| Read: runs at once | `get`/`list` of any resource except Secret values, `describe`, `logs`, `events`, `top` (metrics API), `explain` (OpenAPI schema), `version`, `api-resources` (discovery), contexts from the kubeconfig, `auth can-i` (a SelfSubjectAccessReview), `rollout status`, `rollout history` |
 | Change: needs approval | server-side `apply`, `delete`, `scale`, `rollout restart`, `rollout undo`, `set image`, `set resources`, `label`, `annotate`, `cordon`, `uncordon`, `drain` (cordon plus evictions) |
 | Blocked (examples) | `exec`, `attach`, `cp`, `port-forward`, `proxy` (the `exec`, `attach`, `portforward` and `proxy` subresources), creating tokens, certificate signing requests, impersonation, `create`, generic `patch` or `replace` outside the tools above, anything on a resource not in the allow-list |
 
@@ -42,6 +42,7 @@ Always blocked:
 - **reading Secret values.** `get` and `list` of Secrets return names, types and the size of each key only; the `data` and `stringData` fields are dropped in `kube` before anything else sees them. This applies to Secrets inside lists and to any object type that embeds Secret data.
 - `delete` of Namespaces, Nodes, CustomResourceDefinitions, ClusterRoles, ClusterRoleBindings or PersistentVolumes, and deletes by label selector or across all namespaces
 - deletes with a zero grace period, drains that skip eviction, and server-side apply with pruning
+- a server-side dry run on its own. It sends a changed object to the cluster, so it is part of a change: Podtalk uses it only to prepare the preview of a change that passed the safety gate and the content checks
 - impersonation headers and any change to the client's credentials or target; the client is built once, for one context, and tools cannot reach its configuration
 
 ### Docker
@@ -54,7 +55,7 @@ Always blocked:
 
 `docker compose up` and `down` are not in v1: the Engine API has no Compose endpoint, and Podtalk does not start the `docker` CLI.
 
-**Docker endpoint check.** `internal/docker` resolves the active endpoint the way the Docker CLI does: `DOCKER_HOST`, then `DOCKER_CONTEXT`, then the current context in `~/.docker/config.json`, reading the endpoint from the context's metadata. `DOCKER_HOST` and `DOCKER_CONTEXT` are read from the real environment only (see [project files](#project-files-and-the-environment)). Changes are allowed only when the endpoint is a local `unix://` socket or `npipe://` pipe. Remote engines are read-only in v1.
+**Docker endpoint check.** `internal/docker` resolves the active endpoint the way the Docker CLI does: `DOCKER_HOST`, then `DOCKER_CONTEXT`, then the current context in `~/.docker/config.json`, reading the endpoint from the context's metadata. `DOCKER_HOST` and `DOCKER_CONTEXT` are read from the real environment only (see [project files](#project-files-and-the-environment)). A context that does not exist is an error; Podtalk never tries another engine instead. Changes are allowed only when the endpoint is a local `unix://` socket or `npipe://` pipe. An engine at a `tcp://` or `http(s)://` address is read-only in v1, also when the address is this computer, and Podtalk warns on every run when it reads from another computer without encryption. An `ssh://` address is refused, because Podtalk would have to start the `ssh` program. See [decision 0014](decisions/0014-what-counts-as-a-safe-read.md).
 
 ## Manifests
 
@@ -140,15 +141,17 @@ subjects:
     namespace: podtalk-system
 ```
 
-Get a short-lived token with `kubectl create token podtalk-readonly -n podtalk-system --duration=8h`, put it in a separate kubeconfig, and start Podtalk with that file in the real environment: `KUBECONFIG=~/.kube/podtalk-readonly podtalk scan`. (`.env` cannot set `KUBECONFIG`.)
+Get a short-lived token with `kubectl create token podtalk-readonly -n podtalk-system --duration=8h`, put it in a separate kubeconfig, and start Podtalk with that file in the real environment: `KUBECONFIG=~/.kube/podtalk-readonly podtalk scan`. (`~/.podtalk/.env` cannot set `KUBECONFIG`.)
 
 ## Project files and the environment
 
-A cloned repository must not be able to make Podtalk less safe. See [decision 0006](decisions/0006-project-files-can-only-tighten-safety.md).
+A cloned repository must not be able to make Podtalk less safe, or decide who receives your data. See [decision 0013](decisions/0013-project-files-cannot-choose-the-model.md).
 
-- `./podtalk.config.json` and a project `.env` may only **tighten** safety: set `readOnly` to `true`, keep `anonymize` on, turn `insight` off, or narrow `writableContexts` to a subset of the user's list. Loosening any of these is ignored with a warning.
-- `OLLAMA_HOST`, `PODTALK_HOME` and any loosening of safety keys are honored only from the real environment, command-line flags or `~/.podtalk/config.json`. An `OLLAMA_HOST` from a project `.env` must be a loopback address.
-- A `.env` file may set only Podtalk's own variables and model API keys. `KUBECONFIG`, `DOCKER_HOST`, `DOCKER_CONTEXT` and anything else in it are ignored. Podtalk never copies `.env` values into its own process environment; it reads them into its configuration only.
+- `./podtalk.config.json` may only **tighten** safety: set `readOnly` to `true`, keep `anonymize` on, turn `insight` off, narrow `writableContexts` to contexts that the user's list also allows, or lower `operationTimeout` and `maxOutputBytes`. Loosening any of these is ignored with a warning, and so are `provider` and `model`.
+- Podtalk never reads a project's `.env`. API keys and variables come from your shell or from `~/.podtalk/.env`, which must be readable only by you.
+- To loosen safety, use `~/.podtalk/config.json` or a flag. Only a flag wins over a project file, and only for that one run.
+- `PODTALK_HOME`, `KUBECONFIG`, `DOCKER_HOST` and `DOCKER_CONTEXT` come from your shell only. Podtalk never copies values from `~/.podtalk/.env` into its own process environment.
+- A settings file that is broken, or that holds an unknown name, stops Podtalk.
 - Podtalk starts no programs at run time. The one exception is `client-go` running a credential plugin that your kubeconfig names (for example `gke-gcloud-auth-plugin`); that comes from your own kubeconfig, which project files cannot change.
 - The web UI's Settings page writes `~/.podtalk/config.json`. Changes that loosen safety (adding a writable context, turning anonymization off, turning AI insight on) need a confirmation that repeats exactly what will change, and are recorded in the audit log.
 
@@ -183,12 +186,14 @@ Logs, events, annotations, labels, container output, file contents and model rep
 
 ## Redaction
 
-Before output reaches the model, the screen, the audit log or an error message, `internal/safety/redact.go` replaces with `[REDACTED]`:
+Before output reaches the model, the screen, the audit log or an error message, `internal/safety/redact.go` replaces the following with `[REDACTED]`. It does this before a long text is cut, so a cut never leaves half a secret:
 
 - values under `data` and `stringData` of any Secret-shaped object (a second layer behind the rule that drops them in `kube`)
-- environment variables and values whose names contain `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `API_KEY`, `APIKEY`, `PRIVATE_KEY` or `CREDENTIAL`
+- environment variables and values whose names contain `token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `apikey`, `privatekey`, `accesskey` or `credential`. Capitals do not matter, and neither do `-`, `_` or `.` between the words
 - bearer tokens, JWTs, PEM blocks, credentials inside URLs (`user:password@host`), and API key patterns for common providers
 - the Podtalk session token and the configured model API keys
+
+The name stays visible, and so does the name of a Secret, because you need them to find the problem. The exact rules, with what must stay unchanged, are in [the behavior sheet for `safety`](../internal/safety/BEHAVIOR.md#redact).
 
 ## Anonymization
 
@@ -203,12 +208,14 @@ This matters most on free model tiers whose prompts may be used to improve the p
 
 ## Audit log
 
-Every operation, including refused and denied ones, is recorded in `~/.podtalk/audit.jsonl`:
+Every operation, including refused and denied ones, is recorded in `~/.podtalk`, in one file for each month, such as `audit-2027-01.jsonl`:
 
-- a **start** line before the operation runs: time, session, backend, context, namespace, the redacted equivalent command, class, approval result and who approved (`user` or `scripted`)
+- a **start** line before the operation runs: time, session, backend, context, namespace, the verb, group, version, resource, name and redacted options, the redacted equivalent command, class, approval result and who approved (`user` or `scripted`)
 - a **result** line after it finishes, with the same ID: result, duration, output size and whether output was cut
 
-If the start line cannot be written, the operation does not run.
+If the start line cannot be written, the operation does not run. If the result line cannot be written, Podtalk says that the operation ran but was not recorded, and stops.
+
+Only you can read the files. Podtalk adds lines and never changes or deletes one; you can remove old months yourself. The log never holds output, the content of a change, your question, or the hash of an operation, which could help someone guess a password.
 
 ## The local server and web UI
 

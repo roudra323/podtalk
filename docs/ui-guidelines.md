@@ -5,7 +5,7 @@ Podtalk has two interfaces, the terminal (one-shot commands and an interactive m
 ## Shared rules
 
 1. **Always show where you are.** Kube context, namespace, model and whether names are hidden appear in the web sidebar and on the first line of terminal output.
-2. **Show every operation that ran as its equivalent `kubectl` or `docker` command**, with a tick and its duration. The web UI folds them under the answer.
+2. **Show every operation that ran as its equivalent `kubectl` or `docker` command**, with a tick and its duration. The web UI folds them under the answer. A scan runs dozens of reads, so it shows only the commands that prove a finding, and the number of all reads.
 3. **Status always has a word, not only a colour.**
 4. **Changes look different from reads**, and every plan shows a preview before approval.
 5. **One approval per plan.** The default answer is no.

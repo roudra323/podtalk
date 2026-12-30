@@ -13,7 +13,7 @@ Follow `docs/adding-a-tool.md`. These steps are mandatory; do not skip any.
    - The input is a Go struct with `json` and `jsonschema` tags. `Validate` checks every field; names use `tools.ValidateName` or another validator from `internal/tools/validate.go`. No free-form strings reach a path, selector or patch.
    - `Build` returns `[]op.Operation`. It never calls an API. Do not set a context; the `kube` client is already pinned. For namespaced Kubernetes resources, set `Namespace` from the validated input; `runner` refuses a namespaced operation without one.
    - Read tools return typed results, parsed from objects the `kube` or `docker` packages return.
-3. Make sure `op.Operation.Equivalent()` prints the right `kubectl` or `docker` command for the new operation, and add a test case for it.
+3. Make sure `op.Operation.Equivalent()` prints the right `kubectl` or `docker` command for the new operation: add a rule to `internal/op/BEHAVIOR.md` first, then a test that names the rule.
 4. Register the tool in `internal/tools/registry/registry.go`.
 5. Add every operation the tool can produce to the allow-list in `internal/safety/classify.go`. If the tool applies a manifest, its content must pass the checks in `docs/safety-model.md` (Manifests).
 6. Add table tests to `internal/safety/classify_test.go`, including at least one dangerous variant that must be `blocked`.

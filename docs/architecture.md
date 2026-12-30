@@ -65,7 +65,7 @@ Everything under `internal/` is private to this module. Dependencies point inwar
 3. **Model call.** The agent sends the question and the tool definitions to the model through the `Provider` interface. When anonymization is on, the anonymizer replaces real names in everything sent to the model, including events and error text, with tokens such as `pod-1`.
 4. **Tool calls.** The model answers with tool calls, for example `k8s_get {"kind":"pods","namespace":"ns-1"}`. The anonymizer maps tokens in the input back to real names. The tool decodes the JSON into a Go struct, validates it, and builds one or more `op.Operation` values: the backend, verb, group, version, resource, namespace, name and options of each API call.
 5. **Safety gate.** The classifier labels each operation `read`, `change` or `blocked`, and the content checks run on manifests. Reads run at once. Changes wait for the approver. Blocked operations go back to the model as refused. Each pending approval is kept in `approval` with a random ID and a SHA-256 hash of the exact operations; the front end answers with the ID and a decision only.
-6. **Execution.** `runner` checks the operations against the approved hash, checks the context guard, writes the audit start line, performs the API calls through `kube` or `docker` with a timeout and an output cap, redacts the result, and writes the audit result line.
+6. **Execution.** `runner` checks the operations against the approved hash, checks the context guard, writes the audit start line, performs the API calls through `kube` or `docker` with a timeout, redacts the result, cuts a text that is too long, and writes the audit result line. Redaction comes before the cut, so a cut never leaves half a secret.
 7. **Loop.** Results go back to the model (anonymized again) until it answers in text or the step limit (10 tool steps) is reached.
 8. **Output.** The anonymizer swaps tokens back to real names in the text shown to the user. The front end renders the answer, the equivalent commands, tables, findings and plans.
 
@@ -101,7 +101,7 @@ An operation's class always comes from the classifier, never from the tool or th
 | --- | --- | --- |
 | `image-pull-errors` | critical | ImagePullBackOff, ErrImagePull, bad tags or registries |
 | `crashloop-backoff` | critical | containers that keep exiting after start |
-| `oom-killed` | critical | containers killed for exceeding memory limits (exit code 137) |
+| `oom-killed` | critical | containers killed for using too much memory in the last 24 hours (`OOMKilled`) |
 | `container-config-error` | critical | containers that cannot be created because a ConfigMap, Secret or key is missing |
 | `container-start-error` | critical | containers whose command does not exist or cannot be executed |
 | `init-container-failing` | critical | pods blocked by an init container |
@@ -110,11 +110,13 @@ An operation's class always comes from the classifier, never from the tool or th
 | `pending-unschedulable` | warning | pods that cannot be scheduled (resources, taints, node selectors) |
 | `service-no-endpoints` | warning | services whose selector matches no ready pods |
 | `container-unhealthy` | warning | Docker containers restarting or failing their health check |
-| `prompt-like-log-text` | note | log lines that look like instructions to an AI; reported and ignored |
+| `prompt-like-log-text` | note | log lines, events and annotations that look like instructions to an AI; reported and ignored |
 
 Each analyzer is a pure function from typed objects (`corev1.Pod`, Docker `container.InspectResponse` and so on) to findings, so it is tested with recorded fixtures and no cluster. Each has a runbook with the same name in `runbooks/`.
 
-A resource gets one finding, from the most specific analyzer that matches: `oom-killed` wins over `crashloop-backoff` for a container that was killed for memory and is now backing off.
+A broken container gets one finding, from the most specific analyzer that matches: `oom-killed` wins over `crashloop-backoff` for a container that was killed for memory and is now backing off. Pods of one workload with the same problem and the same cause share one finding, which names the workload and says how many of its pods are affected. `service-no-endpoints`, `container-unhealthy` and `prompt-like-log-text` are always reported, because they are about something else.
+
+The exact rules, and the finding that each demo workload must give, are in [the behavior sheet for `analyzers`](../internal/analyzers/BEHAVIOR.md).
 
 ### Causes and evidence
 
@@ -136,13 +138,15 @@ A finding names a symptom. The cause catalog, also in `internal/analyzers`, says
 {
   "analyzer": "container-config-error",
   "severity": "critical",
-  "resource": { "kind": "Pod", "name": "checkout-7d9f", "namespace": "demo" },
+  "resource": { "kind": "Deployment", "name": "checkout", "namespace": "demo" },
+  "container": "checkout",
+  "pods": { "affected": 2, "total": 2, "example": "checkout-7d9f" },
   "problem": "CreateContainerConfigError",
   "cause": "configmap-missing",
   "certainty": "confirmed",
   "evidence": [
-    { "id": "e1", "text": "the pod needs ConfigMap checkout-config", "source": "kubectl get pod checkout-7d9f -n demo -o json" },
-    { "id": "e2", "text": "ConfigMap checkout-config does not exist", "source": "kubectl get configmap checkout-config -n demo" }
+    { "id": "e1", "text": "the pod needs ConfigMap checkout-config", "source": "kubectl get pods checkout-7d9f -n demo" },
+    { "id": "e2", "text": "ConfigMap checkout-config does not exist", "source": "kubectl get configmaps checkout-config -n demo" }
   ],
   "ruledOut": ["secret-missing"],
   "runbook": "runbooks/container-config-error.md"
@@ -188,7 +192,11 @@ type Operation struct {
     Body      []byte            // patch or manifest; nil for reads
 }
 
+// Hash returns the fingerprint that approvals are bound to.
+func (o Operation) Hash() string
+
 // Equivalent returns the kubectl or docker command shown to the user. It is never executed.
+// It returns "" when no command tells the whole story, such as an option without a flag.
 func (o Operation) Equivalent() string
 
 // internal/safety
@@ -208,7 +216,9 @@ type Evidence struct {
 type Finding struct {
     Analyzer  string
     Severity  Severity
-    Resource  ResourceRef // Kind, Name, Namespace
+    Resource  ResourceRef // Kind, Name, Namespace; the workload when there is one
+    Container string      // the broken container; empty when the problem is not about one
+    Pods      *PodCount   // Affected, Total, Example; nil when the problem is not about pods
     Problem   string      // "OOMKilled"
     Detail    string      // "Hits its 32Mi memory limit · 6 restarts"
     Since     time.Time
@@ -230,23 +240,29 @@ type PlanStep struct {
     Preview    string          // diff or summary
 }
 
-// internal/audit: one JSON object per line
+// internal/audit: one JSON object per line, in one file for each month
 type Entry struct {
-    ID         string         `json:"id"`         // shared by an operation's start and result lines
-    Phase      string         `json:"phase"`      // "start" | "result"
-    Time       time.Time      `json:"ts"`
-    SessionID  string         `json:"sessionId"`
-    Backend    op.Backend     `json:"backend"`
-    Context    string         `json:"context"`    // kube context or Docker endpoint
-    Namespace  string         `json:"namespace,omitempty"`
-    Equivalent string         `json:"equivalent"` // redacted kubectl/docker form
-    Class      safety.Class   `json:"class"`
-    Approval   string         `json:"approval"`   // "not-needed" | "approved" | "denied" | "refused"
-    Approver   string         `json:"approver,omitempty"` // "user" | "scripted"
-    Result     string         `json:"result,omitempty"`   // "ok" | error code; result line only
-    DurationMS int64          `json:"durationMs,omitempty"`
-    Bytes      int            `json:"bytes,omitempty"`
-    Truncated  bool           `json:"truncated,omitempty"`
+    ID         string            `json:"id"`    // shared by an operation's start and result lines
+    Phase      string            `json:"phase"` // "start" | "result"
+    Time       time.Time         `json:"ts"`
+    SessionID  string            `json:"sessionId"`
+    Backend    op.Backend        `json:"backend"`
+    Context    string            `json:"context"` // kube context or Docker endpoint
+    Namespace  string            `json:"namespace,omitempty"`
+    Verb       string            `json:"verb"`
+    Group      string            `json:"group,omitempty"`
+    Version    string            `json:"version,omitempty"`
+    Resource   string            `json:"resource"`
+    Name       string            `json:"name,omitempty"`
+    Options    map[string]string `json:"options,omitempty"` // redacted
+    Equivalent string            `json:"equivalent"`        // redacted kubectl/docker form
+    Class      safety.Class      `json:"class"`
+    Approval   string            `json:"approval"`           // "not-needed" | "approved" | "denied" | "refused"
+    Approver   string            `json:"approver,omitempty"` // "user" | "scripted"
+    Result     string            `json:"result,omitempty"`   // "ok" | error code; result line only
+    DurationMS int64             `json:"durationMs,omitempty"`
+    Bytes      int               `json:"bytes,omitempty"`
+    Truncated  bool              `json:"truncated,omitempty"`
 }
 ```
 
@@ -280,7 +296,7 @@ The server creates a random session token at start-up and requires `Authorizatio
 
 ## Configuration
 
-Settings come from, highest priority first: command-line flags, environment variables, `./podtalk.config.json`, `~/.podtalk/config.json`, then built-in defaults, with one exception: project files (`./podtalk.config.json`, a project `.env`) can only tighten safety settings. Everything is validated at start-up. See [configuration](configuration.md) and [decision 0006](decisions/0006-project-files-can-only-tighten-safety.md).
+Settings come from, highest priority first: command-line flags, environment variables, `~/.podtalk/.env`, `~/.podtalk/config.json`, then built-in defaults. A `podtalk.config.json` in the current folder can only make Podtalk stricter, and a project's `.env` is never read. Everything is checked at start-up. See [configuration](configuration.md) and [decision 0013](decisions/0013-project-files-cannot-choose-the-model.md).
 
 ## Extension points
 

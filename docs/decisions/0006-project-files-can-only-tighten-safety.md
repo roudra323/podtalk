@@ -1,6 +1,6 @@
 # 0006. Project files can only tighten safety
 
-- **Status:** Accepted (default chosen during the documentation review)
+- **Status:** Superseded by [0013](0013-project-files-cannot-choose-the-model.md)
 - **Date:** 2026-12-18
 
 ## Context
